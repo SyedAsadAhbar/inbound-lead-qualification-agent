@@ -64,6 +64,14 @@ works using simple rules, but rules-scored leads are never auto-emailed.
    Open http://localhost:8000 for the form.
 4. **Expose publicly for testing** (optional): `ngrok http 8000`, then use the ngrok URL.
 
+### Deploy to Vercel (free Hobby plan)
+1. Import this GitHub repo in Vercel (framework preset: FastAPI; it finds `app/main.py`).
+2. Add every variable from your `.env` under Project → Settings → Environment Variables
+   (mark the keys *Sensitive*). Never commit `.env`; the repo can stay public.
+3. Deploy. On Vercel each lead is processed before the form gets its answer (Vercel can
+   freeze background work after a response), so a submission takes ~10–60 s. `vercel.json`
+   allows up to 300 s. Startup crash recovery is off there; use the admin retry endpoint instead.
+
 ### Going live with emails
 Start with `EMAIL_MODE=draft`. Submit some test leads and read the drafts in the Supabase
 `leads` table (`email_subject`, `email_body`) or in the HubSpot note. When you're happy with

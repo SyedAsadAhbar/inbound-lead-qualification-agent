@@ -87,7 +87,7 @@
     if (!form.reportValidity()) return;
     const data = Object.fromEntries(new FormData(form).entries());
     for (const k in data) if (data[k] === "") delete data[k];
-    button.disabled = true; button.textContent = "Sending…";
+    button.disabled = true; button.textContent = "Sending… (can take up to a minute)";
     try {
       const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
       if (res.ok) {
