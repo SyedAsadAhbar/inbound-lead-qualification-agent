@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     cors_origins: str = ""  # comma-separated list of sites allowed to POST the form
     admin_token: str = ""  # protects /admin endpoints; empty = admin endpoints disabled
     rate_limit_per_minute: int = 5
+    # Process each lead before responding instead of in a background task. Needed on
+    # serverless hosts (Vercel), which can freeze the function once the response is sent.
+    # Turned on automatically when the VERCEL environment variable is present.
+    process_inline: bool = False
 
     # --- LLM: Claude primary ---
     anthropic_api_key: str = ""

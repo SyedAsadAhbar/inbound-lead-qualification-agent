@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import logging
+import os
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -34,6 +35,10 @@ async def _recover(app: FastAPI) -> None:
         log.exception("recovery pass failed")
 
 
+def _inline(settings) -> bool:
+    return settings.process_inline or bool(os.environ.get("VERCEL"))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
@@ -44,9 +49,12 @@ async def lifespan(app: FastAPI):
     log.info("LLM: claude=%s gemini=%s | hubspot=%s | email_mode=%s smtp=%s",
              bool(settings.anthropic_api_key), bool(settings.gemini_api_key),
              settings.hubspot_enabled, settings.email_mode, settings.smtp_enabled)
-    task = asyncio.create_task(_recover(app))
+    # On serverless each lead finishes inside its own request, and a startup task could be
+    # frozen halfway, so recovery only runs on a long-lived server. Use the admin retry instead.
+    task = None if _inline(settings) else asyncio.create_task(_recover(app))
     yield
-    task.cancel()
+    if task:
+        task.cancel()
     await app.state.store.close()
 
 
@@ -95,7 +103,10 @@ async def submit_lead(lead: LeadIn, request: Request, background: BackgroundTask
     row, created = await store.insert_lead(lead_row(lead, "web_form"))
     if created:
         await store.event(row["id"], "received", {"source": "web_form"})
-        background.add_task(process_lead, settings, store, row["id"])
+        if _inline(settings):
+            await process_lead(settings, store, row["id"])
+        else:
+            background.add_task(process_lead, settings, store, row["id"])
     return {"ok": True, "lead_id": row["id"], "duplicate": not created}
 
 
@@ -116,5 +127,8 @@ async def retry_lead(lead_id: str, request: Request, background: BackgroundTasks
         raise HTTPException(404, "lead not found")
     await store.update(lead_id, {"status": "received", "route": None, "error": None})
     await store.event(lead_id, "retry_requested")
-    background.add_task(process_lead, request.app.state.settings, store, lead_id)
+    if _inline(request.app.state.settings):
+        await process_lead(request.app.state.settings, store, lead_id)
+    else:
+        background.add_task(process_lead, request.app.state.settings, store, lead_id)
     return {"ok": True}
